@@ -1,0 +1,49 @@
+name: build-windows
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  vendor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch vendored crates
+        run: bash scripts/apply-rust-patches.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vendor
+          path: vendor/
+          retention-days: 1
+
+  build:
+    needs: vendor
+    runs-on: windows-latest
+    env:
+      CARGO_BUILD_JOBS: "4"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: vendor
+          path: vendor
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Build rever (release)
+        run: cargo build --release -p rever
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target/release/rever.exe dist/
+          if (Test-Path target/release/rever.pdb) { Copy-Item target/release/rever.pdb dist/ }
+          Compress-Archive -Path dist/* -DestinationPath rever-windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rever-windows-x64
+          path: rever-windows-x64.zip
+          retention-days: 7
