@@ -503,7 +503,22 @@ async function main(argv) {
   }
 }
 
-if (process.argv[1] && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1])) {
+// `import.meta.main` covers bun (including `bun build --compile` standalone
+// exes, where import.meta.url is a virtual B:\~BUN path realpathSync cannot
+// resolve); the realpath check remains for plain Node, which lacks the field.
+const isEntryPoint =
+  import.meta.main === true ||
+  (() => {
+    try {
+      return (
+        !!process.argv[1] &&
+        realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1])
+      )
+    } catch {
+      return false
+    }
+  })()
+if (isEntryPoint) {
   main(process.argv.slice(2)).catch((e) => {
     process.stderr.write(`revb: ${e?.message ?? e}\n`)
     process.exit(1)
