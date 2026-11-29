@@ -21,8 +21,12 @@ jobs:
   build:
     needs: vendor
     runs-on: windows-latest
+    timeout-minutes: 120
     env:
       CARGO_BUILD_JOBS: "4"
+      # dav1d-sys builds dav1d 1.5.0 from source (meson + ninja) when no system
+      # dav1d is found; without this it only probes pkg-config and fails.
+      SYSTEM_DEPS_DAV1D_BUILD_INTERNAL: "auto"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -33,6 +37,8 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
+      - name: Install meson and ninja
+        run: python -m pip install meson ninja
       - name: Build rever (release)
         run: cargo build --release -p rever
       - name: Package
