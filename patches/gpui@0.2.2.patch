@@ -1,6 +1,6 @@
 diff --color -ruN -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/Cargo.toml b/Cargo.toml
---- a/Cargo.toml	1970-01-01 09:00:01
-+++ b/Cargo.toml	2026-11-25 09:54:56
+--- a/Cargo.toml	1970-01-01 07:00:01.000000000 +0700
++++ b/Cargo.toml	2026-11-29 15:29:24.856910400 +0700
 @@ -293,7 +293,8 @@
  [dependencies.log]
  version = "0.4.16"
@@ -22,8 +22,8 @@ diff --color -ruN -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/Cargo.tom
  ]
  
 diff --color -ruN -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/elements/text.rs b/src/elements/text.rs
---- a/src/elements/text.rs	2006-07-24 10:21:28
-+++ b/src/elements/text.rs	2026-11-25 09:54:56
+--- a/src/elements/text.rs	2006-07-24 08:21:28.000000000 +0700
++++ b/src/elements/text.rs	2026-11-29 15:29:25.042229200 +0700
 @@ -643,6 +643,9 @@
  #[derive(Default)]
  pub struct InteractiveTextState {
@@ -79,3 +79,44 @@ diff --color -ruN -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/eleme
                                  window.refresh();
                              }
                          });
+diff --color -ruN -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/platform/windows/directx_devices.rs b/src/platform/windows/directx_devices.rs
+--- a/src/platform/windows/directx_devices.rs	2006-07-24 08:21:28.000000000 +0700
++++ b/src/platform/windows/directx_devices.rs	2026-11-29 15:29:24.973302600 +0700
+@@ -121,14 +121,36 @@
+ 
+ #[inline]
+ fn get_adapter(dxgi_factory: &IDXGIFactory6, debug_layer_available: bool) -> Result<IDXGIAdapter1> {
++    // rever patch: `REVER_GPU_ADAPTER` (substring, case-insensitive) reorders the
++    // candidate list so a matching adapter — e.g. "Microsoft Basic Render" for
++    // WARP on machines whose real GPU driver crashes — is tried first. Adapters
++    // that fail the device check are skipped as before, and the remaining
++    // adapters keep their DXGI order as fallback.
++    let preferred = std::env::var("REVER_GPU_ADAPTER")
++        .ok()
++        .map(|name| name.to_lowercase());
++    let mut adapters = Vec::new();
+     for adapter_index in 0.. {
+-        let adapter: IDXGIAdapter1 = unsafe { dxgi_factory.EnumAdapters(adapter_index)?.cast()? };
++        let Ok(adapter) = (unsafe { dxgi_factory.EnumAdapters(adapter_index) })
++            .and_then(|a| a.cast::<IDXGIAdapter1>())
++        else {
++            break;
++        };
+         if let Ok(desc) = unsafe { adapter.GetDesc1() } {
+             let gpu_name = String::from_utf16_lossy(&desc.Description)
+                 .trim_matches(char::from(0))
+                 .to_string();
+             log::info!("Using GPU: {}", gpu_name);
++            let is_preferred = preferred
++                .as_deref()
++                .is_some_and(|name| gpu_name.to_lowercase().contains(name));
++            adapters.push((is_preferred, gpu_name, adapter));
++        } else {
++            adapters.push((false, String::new(), adapter));
+         }
++    }
++    adapters.sort_by_key(|(is_preferred, _, _)| !*is_preferred);
++    for (_, _, adapter) in adapters {
+         // Check to see whether the adapter supports Direct3D 11, but don't
+         // create the actual device yet.
+         if get_device(&adapter, None, None, debug_layer_available)
