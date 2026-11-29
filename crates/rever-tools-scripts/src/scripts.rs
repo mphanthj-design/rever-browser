@@ -502,7 +502,6 @@ mod tests {
     use rever_core::traffic::RequestPatch;
     use rever_tools_api::utils::Content;
 
-
     #[tokio::test]
     async fn lists_referenced_but_uncaptured_chunks() {
         let ctx = context(vec![
