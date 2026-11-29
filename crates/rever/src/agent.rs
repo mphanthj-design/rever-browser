@@ -250,6 +250,15 @@ pub(crate) fn write_revb_shim(script: &Path, data_dir: &Path) -> Option<PathBuf>
                 let _ = std::fs::set_permissions(&shim, std::fs::Permissions::from_mode(0o755));
             }
         }
+        #[cfg(windows)]
+        {
+            // The agent's shell on Windows is Git Bash, which runs the
+            // extensionless sh script; cmd/PowerShell need the .cmd twin.
+            let _ = std::fs::write(&shim, &body);
+            let cmd = dir.join("revb.cmd");
+            let win = format!("@echo off\r\nnode \"{}\" %*\r\n", script.display());
+            let _ = std::fs::write(&cmd, win);
+        }
     }
     Some(dir)
 }
