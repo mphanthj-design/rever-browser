@@ -450,9 +450,11 @@ pub fn start_with(
     let control = rever_control::socket::serve(&socket_path, &token, socket_handler(shared))
         .map_err(|e| format!("failed to open the control socket: {e}"))?;
 
-    let url = socket_path.to_string_lossy().into_owned();
+    // The address clients dial: the socket path on Unix, the pipe's
+    // `\\.\pipe\…` name on Windows.
+    let url = control.path().to_string_lossy().into_owned();
     eprintln!("[control] listening on {url}");
-    write_endpoint_file(&endpoint_file, &url, Some(&socket_path), &token, &version);
+    write_endpoint_file(&endpoint_file, &url, Some(control.path()), &token, &version);
 
     Ok(ToolServer {
         url,

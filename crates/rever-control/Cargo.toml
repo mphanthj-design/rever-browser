@@ -15,3 +15,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 [dev-dependencies]
 # The paging and profile tests drive tools on a current-thread runtime.
 tokio = { version = "1", features = ["rt", "macros"] }
+
+# The control socket's Windows transport: named pipes instead of Unix sockets.
+[target.'cfg(windows)'.dependencies]
+interprocess = "=2.4.9"

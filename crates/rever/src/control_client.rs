@@ -3,17 +3,29 @@
 //! the model asks.
 
 use std::io::{BufRead, BufReader, Write};
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
+#[cfg(windows)]
+use interprocess::local_socket::prelude::*;
+#[cfg(windows)]
+use interprocess::local_socket::{RecvHalf, SendHalf};
+
 /// A tool may wait on the page (a navigation, a promise) for minutes.
 const TOOL_TIMEOUT: Duration = Duration::from_secs(600);
 
 pub struct ControlClient {
+    #[cfg(unix)]
     writer: UnixStream,
+    #[cfg(unix)]
     reader: BufReader<UnixStream>,
+    #[cfg(windows)]
+    writer: SendHalf,
+    #[cfg(windows)]
+    reader: BufReader<RecvHalf>,
     token: String,
 }
 
@@ -34,18 +46,35 @@ impl ControlClient {
     pub fn connect(path: &str, token: &str) -> Result<Self, String> {
         // The endpoint file carries the HTTP-era `Bearer …` header; the socket
         // ticket is just the token.
-        let token = token.trim_start_matches("Bearer ").trim();
-        let stream =
-            UnixStream::connect(path).map_err(|error| format!("control socket {path}: {error}"))?;
-        stream
-            .set_read_timeout(Some(TOOL_TIMEOUT))
-            .map_err(|error| error.to_string())?;
-        let reader = BufReader::new(stream.try_clone().map_err(|error| error.to_string())?);
-        Ok(Self {
-            writer: stream,
-            reader,
-            token: token.to_owned(),
-        })
+        let token = token.trim_start_matches("Bearer ").trim().to_owned();
+        #[cfg(unix)]
+        {
+            let stream = UnixStream::connect(path)
+                .map_err(|error| format!("control socket {path}: {error}"))?;
+            stream
+                .set_read_timeout(Some(TOOL_TIMEOUT))
+                .map_err(|error| error.to_string())?;
+            let reader = BufReader::new(stream.try_clone().map_err(|error| error.to_string())?);
+            Ok(Self {
+                writer: stream,
+                reader,
+                token,
+            })
+        }
+        #[cfg(windows)]
+        {
+            let stream = rever_control::socket::connect(path)?;
+            stream
+                .set_recv_timeout(Some(TOOL_TIMEOUT))
+                .map_err(|error| error.to_string())?;
+            #[allow(deprecated)]
+            let (recv, send) = stream.split();
+            Ok(Self {
+                writer: send,
+                reader: BufReader::new(recv),
+                token,
+            })
+        }
     }
 
     fn request(&mut self, tool: &str, args: Value) -> Result<Value, String> {

@@ -83,5 +83,11 @@ objc = "0.2"
 # Reading the process's memory for the development overlay (already in the tree).
 libc = "0.2"
 
+# The control socket's Windows transport (named pipes) and the module that
+# dials it.
+[target.'cfg(windows)'.dependencies]
+rever-control = { path = "../rever-control" }
+interprocess = "=2.4.9"
+
 [dev-dependencies]
 tokio = { version = "1", features = ["rt", "macros"] }
