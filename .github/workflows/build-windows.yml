@@ -42,6 +42,19 @@ jobs:
       # dav1d-sys reads the .pc file meson generates through pkg-config.
       - name: Install pkg-config
         run: choco install pkgconfiglite -y --no-progress
+      # meson picks gcc off PATH on the runner and produces GNU objects that
+      # link.exe cannot use; vcvars puts cl.exe first so dav1d builds as MSVC.
+      - name: Put MSVC on PATH for meson
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products * -property installationPath
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          cmd /c "`"$vcvars`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') {
+              "$($matches[1])=$($matches[2])" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+            }
+          }
       - name: Build rever (release)
         run: cargo build --release -p rever
       - name: Package
